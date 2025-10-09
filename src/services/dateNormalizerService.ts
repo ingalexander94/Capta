@@ -143,8 +143,7 @@ export class DateNormalizerService {
     const minute = newDate.getMinutes();
     const second = newDate.getSeconds();
     if (hour < this.config.workStartHour) {
-      newDate.setDate(newDate.getDate() - 1);
-      newDate.setHours(this.config.workEndHour, 0, 0, 0);
+      newDate.setHours(this.config.workStartHour, 0, 0, 0);
     } else if (
       hour >= this.config.lunchStartHour &&
       hour < this.config.lunchEndHour
@@ -223,42 +222,18 @@ export class DateNormalizerService {
 
   private addWorkingDays(date: Date, days: number): Date {
     let resultDate = new Date(date);
-    const originalTime = {
-      hour: date.getHours(),
-      minute: date.getMinutes(),
-      second: date.getSeconds(),
-      millisecond: date.getMilliseconds(),
-    };
-    for (let i = 0; i < days; i++) {
-      resultDate = this.findNearestWorkingDay(resultDate);
-    }
-    resultDate.setHours(
-      originalTime.hour,
-      originalTime.minute,
-      originalTime.second,
-      originalTime.millisecond
-    );
-    if (!this.isWorkTime(resultDate)) {
-      const hour = originalTime.hour;
-      if (
-        hour >= this.config.lunchStartHour &&
-        hour < this.config.lunchEndHour
-      ) {
-        resultDate.setHours(
-          this.config.lunchEndHour,
-          originalTime.minute,
-          originalTime.second,
-          originalTime.millisecond
-        );
-      } else if (hour >= this.config.workEndHour) {
-        resultDate.setDate(resultDate.getDate() - 1);
-        while (!this.isValidWorkDay(resultDate)) {
-          resultDate.setDate(resultDate.getDate() - 1);
-        }
-        resultDate.setHours(this.config.workEndHour, 0, 0, 0);
-      } else if (hour < this.config.workStartHour) {
-        resultDate.setHours(this.config.workStartHour, 0, 0, 0);
+    let daysAdded = 0;
+    let attempts = 0;
+    const maxAttempts = days * 10 + 365;
+    while (daysAdded < days && attempts < maxAttempts) {
+      attempts++;
+      resultDate.setDate(resultDate.getDate() + 1);
+      if (this.isValidWorkDay(resultDate)) {
+        daysAdded++;
       }
+    }
+    if (attempts >= maxAttempts) {
+      throw new AppError(AppConstants.ERROR_MESSAGES.SAFE_LOOP);
     }
     return resultDate;
   }
@@ -345,7 +320,7 @@ export class DateNormalizerService {
 
   public addWorkingTime(options: DateRequest): Date {
     const { days = 0, hours = 0 } = options;
-    let resultDate = options.date;
+    let resultDate = new Date(options.date);
     if (days > 0) {
       resultDate = this.addWorkingDays(resultDate, days);
     }
